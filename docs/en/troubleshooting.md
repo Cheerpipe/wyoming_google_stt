@@ -28,7 +28,8 @@ computer and not `localhost`, that its firewall allows port 10300 and that both 
 ## It cuts me off before I finish
 
 Google thought that a pause was the end. Try `DISABLE_SINGLE_UTTERANCE=true`: then only Home Assistant
-decides, and it takes a little longer to answer.
+decides, and it takes a little longer to answer. For pauses of about a second, also choose **Relaxed** in
+**Finished speaking detection**, in your satellite: it does almost nothing without the other change.
 
 ## It is slow
 

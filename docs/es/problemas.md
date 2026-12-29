@@ -31,7 +31,8 @@ computador y no `localhost`, que su cortafuegos permite el puerto 10300 y que am
 ## Me corta antes de terminar
 
 Google creyó que una pausa era el final. Prueba con `DISABLE_SINGLE_UTTERANCE=true`: así decide solo Home
-Assistant, y tarda un poco más en responder.
+Assistant, y tarda un poco más en responder. Para pausas de cerca de un segundo, elige además **Relajado** en
+**Detección de fin de habla**, en tu satélite: sin el otro cambio, casi no sirve.
 
 ## Demora
 

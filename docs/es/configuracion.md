@@ -60,7 +60,13 @@ el silencio:
 INFO    Transcribed before the audio ended (1.9 s of audio, language: es-US, with text)
 ```
 
-En tu satélite, **Detección de fin de habla** cambia cuánto espera Home Assistant.
+En tu satélite, **Detección de fin de habla** cambia cuánto espera Home Assistant:
+
+- **Agresivo** (0,25 segundos) responde antes, pero puede cortarte si haces una pausa.
+- **Predeterminado** (0,7 segundos) tarda más o menos lo mismo que Google en notar el final.
+- **Relajado** (1,25 segundos) casi no sirve por sí solo, porque Google nota el final primero. Si necesitas
+  pausas más largas, usa también `DISABLE_SINGLE_UTTERANCE=true`. Cada orden esperará entonces todo el
+  silencio.
 
 ## Los minutos gratis
 

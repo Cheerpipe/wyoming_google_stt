@@ -60,7 +60,12 @@ for the silence:
 INFO    Transcribed before the audio ended (1.9 s of audio, language: es-US, with text)
 ```
 
-In your satellite, **Finished speaking detection** changes how long Home Assistant waits.
+In your satellite, **Finished speaking detection** changes how long Home Assistant waits:
+
+- **Aggressive** (0.25 seconds) answers sooner, but it can cut you off when you pause.
+- **Default** (0.7 seconds) takes about as long as Google to notice the end.
+- **Relaxed** (1.25 seconds) does almost nothing by itself, because Google notices the end first. If you need
+  longer pauses, also set `DISABLE_SINGLE_UTTERANCE=true`. Every command will then wait for the whole silence.
 
 ## The free minutes
 
