@@ -38,8 +38,11 @@ none.
 which prefers audio without processing. Since 2026.12, ESPHome satellites with two audio channels can
 send it. If yours is understood worse, change it to `false`.
 
-**`PHRASES`** helps with words that Google does not expect, such as `modo cine, luz del quincho`. With high
-weights it starts hearing them where nobody said them.
+**`PHRASES`** helps with words that Google does not expect, such as the name of a pet or a nickname:
+`feed Pickles,patio lights`. Write the phrase as you would say it, and only add the ones that are understood
+wrong: Google already knows the common words, and with high weights it starts hearing them where nobody said
+them. They are sent to Google with each request. `./setup` asks about them too; if it is already installed,
+answer that you don't want to keep the settings.
 
 **`NAMES_BOOST`** only does something if a program sends names with the request. Home Assistant does not.
 Wyoming Command Corrector does, with `SEND_NAMES_TO_STT=true`, and then the names of your devices and areas

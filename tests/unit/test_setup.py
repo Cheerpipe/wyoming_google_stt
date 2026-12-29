@@ -203,6 +203,8 @@ def test_new_install(folder: Folder) -> None:
         ("other languages, or none", ENTER),
         ("Your language", "es-CL"),
         ("other languages, or none", "en-US, pt-BR"),
+        ("Phrases separated by commas", 'say "hi"'),
+        ("Phrases separated by commas", "dale comida a Ñoño,modo cine"),
         ("Port for the server", str(PORT)),
     )
     assert code == 0, output
@@ -214,7 +216,13 @@ def test_new_install(folder: Folder) -> None:
     assert folder.key.read_text() == KEY
     assert folder.key.stat().st_mode & 0o777 == 0o600
     changed = set(folder.env.splitlines()) - set((ROOT / ".env.example").read_text().splitlines())
-    assert changed == {"LANGUAGE=es-CL", "ALTERNATIVE_LANGUAGES=en-US  pt-BR", f"PORT={PORT}"}
+    assert "without quotes" in output
+    assert changed == {
+        "LANGUAGE=es-CL",
+        "ALTERNATIVE_LANGUAGES=en-US  pt-BR",
+        "PHRASES=dale comida a Ñoño,modo cine",
+        f"PORT={PORT}",
+    }
 
 
 def test_the_key_of_an_earlier_version(folder: Folder) -> None:
@@ -234,11 +242,38 @@ def test_running_it_again_keeps_or_changes_the_settings(folder: Folder) -> None:
         ("Keep the settings", "n"),
         ("Your language", "es-US"),
         ("other languages, or none", ENTER),
+        ("Phrases separated by commas", ENTER),
         ("Port for the server", ENTER),
     )
     assert code == 0, output
     assert folder.env == CONFIGURED.replace("es-CL", "es-US")
     assert (folder.path / ".env.bak").read_text() == CONFIGURED
+
+
+@pytest.mark.parametrize(
+    ("before", "answer", "after"),
+    [
+        ("PHRASES=modo cine\n", ENTER, "PHRASES=modo cine\n"),
+        ('PHRASES="modo cine"\n', ENTER, 'PHRASES="modo cine"\n'),
+        ("PHRASES=modo cine\n", "none", "PHRASES=\n"),
+        ("PHRASES=modo cine\n", "a dormir", "PHRASES=a dormir\n"),
+        ("", "a dormir", "PHRASES=a dormir\n"),
+    ],
+)
+def test_the_phrases_can_be_kept_changed_or_removed(
+    folder: Folder, before: str, answer: str, after: str
+) -> None:
+    folder.configure()
+    (folder.path / ".env").write_text(CONFIGURED + before)
+    code, output = folder.talk(
+        ("Keep the settings", "n"),
+        ("Your language", ENTER),
+        ("other languages, or none", ENTER),
+        ("Phrases separated by commas", answer),
+        ("Port for the server", ENTER),
+    )
+    assert code == 0, output
+    assert folder.env == CONFIGURED + after
 
 
 def test_update_without_questions(folder: Folder) -> None:

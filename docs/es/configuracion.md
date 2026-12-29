@@ -38,8 +38,11 @@ instalación propone ninguno.
 que prefiere el audio sin procesar. Desde 2026.12, los satélites ESPHome con dos canales de audio pueden
 enviarlo así. Si al tuyo se le entiende peor, cámbiala a `false`.
 
-**`PHRASES`** ayuda con palabras que Google no espera, como `modo cine, luz del quincho`. Con pesos altos
-empieza a oírlas donde nadie las dijo.
+**`PHRASES`** ayuda con palabras que Google no espera, como el nombre de una mascota o un apodo:
+`dale comida a Firulais,luz del quincho`. Escribe la frase como la dirías, y agrega solo las que se entienden
+mal: las palabras comunes ya las conoce, y con pesos altos empieza a oírlas donde nadie las dijo. Se envían a
+Google en cada petición. `./setup` también las pregunta; si ya lo tienes instalado, responde que no quieres
+conservar la configuración.
 
 **`NAMES_BOOST`** solo hace algo si un programa envía nombres con la petición. Home Assistant no lo hace.
 Wyoming Command Corrector sí, con `SEND_NAMES_TO_STT=true`, y entonces los nombres de tus dispositivos y

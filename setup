@@ -150,6 +150,20 @@ get_languages() {
 		((YES)) && die "Correct .env, or run ./setup without --yes."
 	done
 }
+get_phrases() {
+	local answer
+	((YES)) && return
+	say "If Google keeps writing something wrong, such as the name of a pet, you can tell it to expect"
+	say "that phrase. They are sent to Google with each request. Most people don't need it: press Enter."
+	while :; do
+		answer=$(ask "Phrases separated by commas, or none" "${PHRASES:-none}")
+		[[ $answer != none ]] || answer=
+		# In .env these mean something else.
+		[[ $answer != "$PHRASES" && $answer == *[\#\$\"\'\\]* ]] || break
+		warn "Write them without quotes and without # \$ or \\."
+	done
+	PHRASES=$answer
+}
 is_busy() { # does something other than the server use this port?
 	[[ $(docker compose port "$SERVICE" 10300 2>/dev/null) == *":$1" ]] && return 1
 	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0
@@ -187,6 +201,7 @@ save() { # writes the answers, keeping everything else that .env had
 	if [[ $ALTERNATIVES != "$(env_get ALTERNATIVE_LANGUAGES)" ]] || ! grep -q '^ALTERNATIVE_LANGUAGES=' .env; then
 		env_set ALTERNATIVE_LANGUAGES "$ALTERNATIVES"
 	fi
+	[[ $PHRASES == "$(env_get PHRASES)" ]] || env_set PHRASES "$PHRASES"
 	if [[ -f .env.bak ]] && cmp -s .env .env.bak; then
 		rm -f .env.bak
 	elif [[ -f .env.bak ]]; then
@@ -239,6 +254,7 @@ load() { # reads what .env has
 	# Without the line in .env, the server uses its starting value.
 	[[ ! -f .env ]] || grep -q '^ALTERNATIVE_LANGUAGES=' .env || ALTERNATIVES=en-US
 	MODEL=$(env_get MODEL)
+	PHRASES=$(env_get PHRASES)
 }
 
 bold "Checking this computer"
@@ -266,6 +282,7 @@ if ((!KEEP)); then
 	get_key
 	bold "Your preferences"
 	get_languages
+	get_phrases
 	get_port
 	save
 fi
