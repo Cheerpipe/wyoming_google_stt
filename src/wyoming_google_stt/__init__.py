@@ -60,12 +60,10 @@ class SpeechConfig(BaseModel):
         The recognition model to use (e.g., "latest_short", "command_and_search").
     single_utterance: bool
         Stop recognition (and audio upload) after the first utterance.
-    phrases: list[str]
-        Static words and phrases to boost recognition for.
     phrase_boost: float
-        Boost for static phrases and Home Assistant terms (0-20).
+        Boost for the phrases that arrive with a request (0-20).
     names_boost: float
-        Boost for names sent by Home Assistant (entities, areas) (0-20).
+        Boost for the names that arrive with a request (entities, areas) (0-20).
     timeout: float
         Seconds to wait for Google after the audio stream ends.
 
@@ -75,7 +73,6 @@ class SpeechConfig(BaseModel):
     alternative_languages: list[str] = []
     model: str = "latest_short"
     single_utterance: bool = True
-    phrases: list[str] = []
     phrase_boost: float = 10.0
     names_boost: float = 15.0
     timeout: float = 10.0

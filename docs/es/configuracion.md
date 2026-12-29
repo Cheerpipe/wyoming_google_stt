@@ -17,8 +17,7 @@ docker compose up -d
 | `MODEL` | `latest_short` | Modelo V1 de Google |
 | `DISABLE_SINGLE_UTTERANCE` | `false` | No dejar que Google decida dónde termina la orden |
 | `RAW_AUDIO` | `true` | Pedir el audio sin reducción de ruido ni control de volumen |
-| `PHRASES` | | Frases que Google debería esperar, separadas por comas |
-| `PHRASE_BOOST` | `10` | Peso de esas frases, de 0 a 20 |
+| `PHRASE_BOOST` | `10` | Peso de las frases que llegan con una petición, de 0 a 20 |
 | `NAMES_BOOST` | `15` | Peso de los nombres que llegan con una petición, de 0 a 20 |
 | `TIMEOUT` | `10` | Segundos que se espera a Google cuando termina el audio |
 | `LOG_LEVEL` | `info` | `error`, `warning`, `info` o `debug` |
@@ -38,15 +37,13 @@ instalación propone ninguno.
 que prefiere el audio sin procesar. Desde 2026.12, los satélites ESPHome con dos canales de audio pueden
 enviarlo así. Si al tuyo se le entiende peor, cámbiala a `false`.
 
-**`PHRASES`** ayuda con palabras que Google no espera, como el nombre de una mascota o un apodo:
-`dale comida a Firulais,luz del quincho`. Escribe la frase como la dirías, y agrega solo las que se entienden
-mal: las palabras comunes ya las conoce, y con pesos altos empieza a oírlas donde nadie las dijo. Se envían a
-Google en cada petición. `./setup` también las pregunta; si ya lo tienes instalado, responde que no quieres
-conservar la configuración.
+**`PHRASE_BOOST` y `NAMES_BOOST`** solo hacen algo si un programa envía frases o nombres con la petición. Este
+servidor solo se ocupa del audio: no conoce tu casa. Home Assistant no los envía, pero
+[Wyoming Command Corrector](https://github.com/Cheerpipe/wyoming-command-corrector) sí. Ahí se eligen, con
+`SEND_NAMES_TO_STT` y `PHRASES`, y también llegan a Google. Con pesos altos, Google empieza a oírlos donde
+nadie los dijo.
 
-**`NAMES_BOOST`** solo hace algo si un programa envía nombres con la petición. Home Assistant no lo hace.
-Wyoming Command Corrector sí, con `SEND_NAMES_TO_STT=true`, y entonces los nombres de tus dispositivos y
-áreas también llegan a Google.
+Las versiones anteriores tenían aquí una opción `PHRASES`. Si la usabas, pásala al `.env` del corrector.
 
 **`LOG_LEVEL=debug`** escribe además todo lo que se dice. Con `info` solo queda cuánto tomó.
 

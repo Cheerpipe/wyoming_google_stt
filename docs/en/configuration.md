@@ -17,8 +17,7 @@ docker compose up -d
 | `MODEL` | `latest_short` | Google V1 model |
 | `DISABLE_SINGLE_UTTERANCE` | `false` | Don't let Google decide where the command ends |
 | `RAW_AUDIO` | `true` | Ask for the audio without noise reduction or gain control |
-| `PHRASES` | | Phrases that Google should expect, separated by commas |
-| `PHRASE_BOOST` | `10` | Weight of those phrases, from 0 to 20 |
+| `PHRASE_BOOST` | `10` | Weight of the phrases that arrive with a request, from 0 to 20 |
 | `NAMES_BOOST` | `15` | Weight of the names that arrive with a request, from 0 to 20 |
 | `TIMEOUT` | `10` | Seconds to wait for Google after the audio ends |
 | `LOG_LEVEL` | `info` | `error`, `warning`, `info` or `debug` |
@@ -38,15 +37,13 @@ none.
 which prefers audio without processing. Since 2026.12, ESPHome satellites with two audio channels can
 send it. If yours is understood worse, change it to `false`.
 
-**`PHRASES`** helps with words that Google does not expect, such as the name of a pet or a nickname:
-`feed Pickles,patio lights`. Write the phrase as you would say it, and only add the ones that are understood
-wrong: Google already knows the common words, and with high weights it starts hearing them where nobody said
-them. They are sent to Google with each request. `./setup` asks about them too; if it is already installed,
-answer that you don't want to keep the settings.
+**`PHRASE_BOOST` and `NAMES_BOOST`** only do something if a program sends phrases or names with the request.
+This server only takes care of the audio: it does not know your home. Home Assistant does not send them, but
+[Wyoming Command Corrector](https://github.com/Cheerpipe/wyoming-command-corrector) does. They are chosen
+there, with `SEND_NAMES_TO_STT` and `PHRASES`, and they also reach Google. With high weights, Google starts
+hearing them where nobody said them.
 
-**`NAMES_BOOST`** only does something if a program sends names with the request. Home Assistant does not.
-Wyoming Command Corrector does, with `SEND_NAMES_TO_STT=true`, and then the names of your devices and areas
-also reach Google.
+Earlier versions had a `PHRASES` option here. If you used it, move it to the `.env` of the corrector.
 
 **`LOG_LEVEL=debug`** also writes everything that is said. With `info` there is only how long it took.
 

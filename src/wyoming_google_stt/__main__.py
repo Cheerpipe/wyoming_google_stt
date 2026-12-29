@@ -83,13 +83,13 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
         "--phrases",
         nargs="*",
         default=[item for item in _env("PHRASES", "").split(",") if item.strip()],
-        help="phrases that Google should expect (env: PHRASES, separated by commas)",
+        help=argparse.SUPPRESS,  # they come with each request now; it only gives a warning
     )
     parser.add_argument(
         "--phrase-boost",
         type=float,
         default=_env("PHRASE_BOOST", "10"),
-        help="weight of --phrases, 0-20 (default: 10, env: PHRASE_BOOST)",
+        help="weight of the phrases received with a request, 0-20 (default: 10, env: PHRASE_BOOST)",
     )
     parser.add_argument(
         "--names-boost",
@@ -176,7 +176,6 @@ def main(arguments: Sequence[str] | None = None) -> int:
             alternative_languages=options.alternative_languages,
             model=options.model,
             single_utterance=options.single_utterance,
-            phrases=options.phrases,
             phrase_boost=options.phrase_boost,
             names_boost=options.names_boost,
             timeout=options.timeout,
@@ -205,6 +204,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
         _LOGGER.warning("The log level is debug: everything that is said is written here")
         for noisy in ("grpc", "google", "asyncio"):
             logging.getLogger(noisy).setLevel(logging.INFO)
+    if options.phrases:
+        _LOGGER.warning(
+            "PHRASES is not used here anymore: write them in the .env of Wyoming Command Corrector"
+        )
     info = build_info(config.model, options.raw_audio)
     try:
         asyncio.run(serve(options.uri, options.credentials_file, config, info))

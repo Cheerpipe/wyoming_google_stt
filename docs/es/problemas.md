@@ -44,7 +44,7 @@ notando el final primero: revisa que `DISABLE_SINGLE_UTTERANCE` esté en `false`
 
 - Si en tu casa hablan un solo idioma, deja vacía `ALTERNATIVE_LANGUAGES`.
 - Compara con `RAW_AUDIO=false`, y recarga la integración.
-- Para los nombres, usa `PHRASES` o
+- Para los nombres y las frases de tu casa, usa
   [Wyoming Command Corrector](https://github.com/Cheerpipe/wyoming-command-corrector).
 
 ## El contenedor se detiene

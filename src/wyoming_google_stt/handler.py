@@ -85,7 +85,7 @@ class GoogleEventHandler(AsyncEventHandler):
     async def _transcribe(self, audio: AudioStream, request: Transcribe) -> None:
         """Transcribe and answer, without waiting for the end of the audio."""
         names = request.transcript_names or []
-        terms = [*self._config.phrases, *(request.transcript_terms or [])]
+        terms = request.transcript_terms or []
         languages = self._config.languages_for(request.language)
         _LOGGER.debug("Languages: %s, names: %d, terms: %d", languages, len(names), len(terms))
         try:

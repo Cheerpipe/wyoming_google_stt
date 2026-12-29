@@ -140,8 +140,12 @@ async def test_google_does_not_answer(google: FakeGoogle) -> None:
 
 
 async def test_names_have_their_own_weight(google: FakeGoogle) -> None:
-    async with serving(google, phrases=["modo cine"]) as port:
-        await say(port, transcript_names=["Velador", "velador "], transcript_terms=["living"])
+    async with serving(google) as port:
+        await say(
+            port,
+            transcript_names=["Velador", "velador "],
+            transcript_terms=["modo cine", "velador", "living"],
+        )
     contexts = google.configs[0].config.speech_contexts
     assert [(list(c.phrases), c.boost) for c in contexts] == [
         (["Velador"], 15),

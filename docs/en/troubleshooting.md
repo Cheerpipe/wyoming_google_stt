@@ -41,7 +41,7 @@ is not noticing the end first: review that `DISABLE_SINGLE_UTTERANCE` is `false`
 
 - If at home you speak only one language, leave `ALTERNATIVE_LANGUAGES` empty.
 - Compare with `RAW_AUDIO=false`, and reload the integration.
-- For names, use `PHRASES` or
+- For the names and phrases of your home, use
   [Wyoming Command Corrector](https://github.com/Cheerpipe/wyoming-command-corrector).
 
 ## The container stops

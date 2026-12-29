@@ -83,6 +83,20 @@ def test_wrong_settings(capsys: pytest.CaptureFixture[str]) -> None:
     assert "PHRASE_BOOST: Boost must be between 0 and 20" in message
 
 
+def test_the_phrases_of_before_only_give_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def nothing(*_: object) -> None: ...
+
+    monkeypatch.setattr("wyoming_google_stt.__main__.serve", nothing)
+    monkeypatch.setenv("CREDENTIALS_FILE", str(write_key(tmp_path / "key.json")))
+    assert main([]) == 0
+    assert "PHRASES" not in caplog.text
+    monkeypatch.setenv("PHRASES", "modo cine")
+    assert main([]) == 0
+    assert "PHRASES is not used here anymore" in caplog.text
+
+
 def test_key(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     good = write_key(tmp_path / "key.json")
     assert read_credentials(str(good)) is None
