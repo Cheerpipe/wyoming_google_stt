@@ -1,0 +1,13 @@
+# Optional but recommended: uvx pre-commit install
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: private-data
+        name: private data
+        entry: scripts/check-private
+        language: script
+        pass_filenames: false

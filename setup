@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# Installs or updates Wyoming Google STT: asks for the few things it cannot find out, tries
+# each answer from inside the container, writes .env, starts it and checks that it works.
+#
+# Usage: ./setup [--yes]
+#   --yes  accept every suggestion without asking (also used without a terminal)
+#
+# It works with the Bash 3.2 of macOS, so it avoids newer features on purpose.
+set -Eeuo pipefail
+cd "$(dirname "$0")"
+# Bash 3.2 also calls this inside $(...), even when the failure is expected; only the outside counts.
+trap '((BASH_SUBSHELL)) || die "./setup stopped unexpectedly at line $LINENO. Please report this line."' ERR
+umask 022
+
+YES=0
+case ${1:-} in
+--yes | -y) YES=1 ;;
+"") ;;
+*)
+	sed -n '2,6s/^# \{0,1\}//p' "$0"
+	exit 0
+	;;
+esac
+{ : <>/dev/tty; } 2>/dev/null || YES=1
+
+SERVICE=wyoming-google-stt
+IMAGE=wyoming-google-stt:local
+KEY_FILE=secrets/credentials.json
+NEW_KEY=secrets/credentials.new
+
+bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+say() { printf '  %s\n' "$*"; }
+step() { # step TEXT: says that a step starts; step_done says how it ended and how long it took
+	STEP_AT=$SECONDS
+	say "$1…"
+}
+step_done() { say "$1 ($((SECONDS - STEP_AT)) s)."; }
+warn() { printf '  \033[33m%s\033[0m\n' "$*"; }
+die() {
+	rm -f "$NEW_KEY"
+	printf '\n\033[31m%s\033[0m\n' "$*" >&2
+	exit 1
+}
+ask() { # ask QUESTION DEFAULT: prints the answer, or DEFAULT with --yes
+	local answer
+	if ((YES)); then
+		printf '%s\n' "$2"
+		return
+	fi
+	read -r -p "  $1${2:+ [$2]}: " answer </dev/tty
+	printf '%s\n' "${answer:-$2}"
+}
+confirm() { # confirm QUESTION: yes unless the user says no
+	local answer
+	((YES)) && return 0
+	read -r -p "  $1 [Y/n]: " answer </dev/tty
+	[[ ! $answer =~ ^[Nn] ]]
+}
+env_get() { [[ ! -f .env ]] || sed -n "s/^$1=//p" .env | tail -n 1; }
+env_set() { # env_set KEY VALUE: set, uncomment or append the line in .env
+	local tmp
+	tmp=$(mktemp)
+	# ENVIRON keeps the value as it is: awk -v would change the backslashes of a folder name.
+	# The file is read twice: the commented line is only used if there is no real one.
+	K="$1" V="$2" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+		NR == FNR { if (index($0, k "=") == 1) { real = 1 } next }
+		index($0, k "=") == 1 || (!real && $0 ~ "^# ?" k "=") { if (!done++) print k "=" v; next }
+		{ print } END { if (!done) print k "=" v }' .env .env >"$tmp"
+	cat "$tmp" >.env
+	rm -f "$tmp"
+}
+host_ip() { # host_ip IP: the address that another device sees when this computer talks to it
+	local device
+	if command -v ip >/dev/null; then
+		ip -4 route get "$1" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
+	elif command -v ifconfig >/dev/null; then
+		device=$(route -n get "$1" 2>/dev/null | sed -n 's/^ *interface: //p')
+		[[ -z $device ]] || ifconfig "$device" 2>/dev/null | sed -n 's/^.*inet \([0-9.]*\).*/\1/p' | head -n 1
+	fi
+}
+try() { # try KEY: asks Google with this key and these languages, in a container thrown away afterwards
+	docker run --rm --entrypoint google-stt --user 0 --volume "$PWD/$1:/run/key.json:ro" \
+		--env CREDENTIALS_FILE=/run/key.json --env "LANGUAGE=$LANGUAGE" \
+		--env "ALTERNATIVE_LANGUAGES=$ALTERNATIVES" --env "MODEL=$MODEL" "$IMAGE" check 2>&1
+}
+in_container() { docker compose exec -T "$SERVICE" google-stt "$@" 2>&1; }
+
+get_key() { # get_key [new]: `new` means that the one we have does not work
+	local answer suggestion='' result code
+	if [[ -s $KEY_FILE && ${1:-} != new ]]; then
+		say "Your Google key is already in $KEY_FILE."
+		return
+	fi
+	# Where the earlier versions of this project kept it.
+	[[ ! -s credentials.json || ${1:-} == new ]] || suggestion=credentials.json
+	if ! ((YES)); then
+		say "Google needs to know who is asking: a key, which is a JSON file that you download from"
+		say "console.cloud.google.com. The steps are in docs/en/installation.md#the-google-key"
+	fi
+	while :; do
+		answer=$(ask "Path of the JSON file (you can drag it here)" "$suggestion")
+		if [[ -z $answer ]]; then
+			((YES)) && die "The Google key is missing. Run ./setup without --yes, or save it in $KEY_FILE."
+			continue
+		fi
+		# A terminal writes a dragged file with quotes or with backslashes before the spaces.
+		answer=${answer%"${answer##*[![:space:]]}"}
+		if [[ $answer == \'*\' || $answer == \"*\" ]]; then
+			answer=${answer:1:${#answer}-2}
+		elif [[ ! -f $answer ]]; then
+			answer=${answer//\\/}
+		fi
+		[[ $answer != "~"* ]] || answer="$HOME${answer#"~"}"
+		if [[ ! -f $answer ]]; then
+			warn "There is no file $answer."
+		else
+			(umask 077 && cat "$answer" >"$NEW_KEY") || die "$answer cannot be read."
+			code=0
+			result=$(try "$NEW_KEY") || code=$?
+			# With code 12 the key is good, and what Google does not accept is asked later.
+			if ((code == 0 || code == 12)); then
+				mv -f "$NEW_KEY" "$KEY_FILE"
+				say "Google accepts the key. It is now in $KEY_FILE."
+				[[ $answer == "$KEY_FILE" ]] || say "You can delete $answer."
+				return
+			fi
+			rm -f "$NEW_KEY"
+			warn "$result"
+		fi
+		((YES)) && die "Run ./setup without --yes to choose another key."
+		suggestion=
+	done
+}
+get_languages() {
+	local result
+	while :; do
+		LANGUAGE=$(ask "Your language, with its country (es-US, es-CL, en-US...)" "${LANGUAGE:-es-US}")
+		if ! ((YES)); then
+			say "Google can also detect other languages. If at home you only speak one, choose none:"
+			say "that way it cannot take a command for another language."
+		fi
+		ALTERNATIVES=$(ask "Up to 3 other languages, or none" "${ALTERNATIVES:-none}")
+		ALTERNATIVES=${ALTERNATIVES//,/ }
+		[[ $ALTERNATIVES != none ]] || ALTERNATIVES=
+		if result=$(try "$KEY_FILE"); then
+			say "$result"
+			return
+		fi
+		warn "$result"
+		((YES)) && die "Correct .env, or run ./setup without --yes."
+	done
+}
+is_busy() { # does something other than the server use this port?
+	[[ $(docker compose port "$SERVICE" 10300 2>/dev/null) == *":$1" ]] && return 1
+	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0
+	[[ -n $(docker ps -q --filter "publish=$1") ]]
+}
+get_port() { # get_port [after]: `after` skips the one that Docker has just refused
+	local answer suggestion=${PORT:-10300} reason=${1:-}
+	while [[ -n $reason ]] || is_busy "$suggestion"; do
+		[[ -n $reason ]] || say "Port $suggestion is already in use here."
+		reason=
+		suggestion=$((suggestion + 1))
+	done
+	while :; do
+		answer=$(ask "Port for the server" "$suggestion")
+		if [[ ! $answer =~ ^[1-9][0-9]{0,4}$ ]] || ((answer > 65535)); then
+			warn "It should be a number from 1 to 65535."
+		elif is_busy "$answer"; then
+			warn "Port $answer is already in use."
+		else
+			break
+		fi
+		((YES)) && die "PORT in .env is not valid."
+	done
+	PORT=$answer
+}
+save() { # writes the answers, keeping everything else that .env had
+	if [[ -f .env ]]; then
+		cp .env .env.bak
+	else
+		cp .env.example .env
+	fi
+	# They are only written when they say something new.
+	[[ $PORT == "$(env_get PORT)" || ($PORT == 10300 && -z $(env_get PORT)) ]] || env_set PORT "$PORT"
+	[[ $LANGUAGE == "$(env_get LANGUAGE)" ]] || env_set LANGUAGE "$LANGUAGE"
+	if [[ $ALTERNATIVES != "$(env_get ALTERNATIVE_LANGUAGES)" ]] || ! grep -q '^ALTERNATIVE_LANGUAGES=' .env; then
+		env_set ALTERNATIVE_LANGUAGES "$ALTERNATIVES"
+	fi
+	if [[ -f .env.bak ]] && cmp -s .env .env.bak; then
+		rm -f .env.bak
+	elif [[ -f .env.bak ]]; then
+		say "Saved your settings in .env. The earlier ones are in .env.bak."
+	else
+		say "Saved your settings in .env."
+	fi
+}
+build() {
+	local out
+	step "Building the image (a minute or two the first time)"
+	if ! out=$(docker compose --progress plain build 2>&1); then
+		printf '%s\n' "$out" | tail -n 20
+		die "Docker could not build the image; the lines above say why."
+	fi
+	step_done "Image ready"
+}
+start() { # (re)starts the server and waits until it answers
+	local out
+	while :; do
+		step "Starting the server"
+		# Always a new container: Docker does not notice by itself that the key is another one.
+		out=$(docker compose up -d --force-recreate --remove-orphans 2>&1) && break
+		if [[ $out == *"already in use"* || $out == *"already allocated"* || $out == *"not available"* ]] && ! ((YES)); then
+			warn "Docker could not use port $PORT, because something else has it."
+			get_port after
+			save
+			continue
+		fi
+		printf '%s\n' "$out" | tail -n 5
+		die "Docker could not start the server; the lines above say why."
+	done
+	until in_container health >/dev/null; do
+		if [[ -z $(docker compose ps -q --status running "$SERVICE" 2>/dev/null) ]]; then
+			docker compose logs --tail 20 "$SERVICE"
+			die "The server stopped; its log is above."
+		fi
+		if ((SECONDS - STEP_AT >= 60)); then
+			docker compose logs --tail 20 "$SERVICE"
+			die "The server does not answer; its log is above."
+		fi
+		sleep 1
+	done
+	step_done "Running"
+}
+load() { # reads what .env has
+	PORT=$(env_get PORT)
+	LANGUAGE=$(env_get LANGUAGE)
+	ALTERNATIVES=$(env_get ALTERNATIVE_LANGUAGES)
+	# Without the line in .env, the server uses its starting value.
+	[[ ! -f .env ]] || grep -q '^ALTERNATIVE_LANGUAGES=' .env || ALTERNATIVES=en-US
+	MODEL=$(env_get MODEL)
+}
+
+bold "Checking this computer"
+command -v docker >/dev/null || die "Docker is not installed. Install it first: https://docs.docker.com/get-docker/"
+docker info >/dev/null 2>&1 || die "Docker does not answer. Open Docker Desktop or start its service. If it is running, your user may not have permission: try sudo ./setup"
+version=$(docker compose version --short 2>/dev/null) || die "Docker Compose v2 (the 'docker compose' command) is missing."
+say "Docker $(docker version -f '{{.Server.Version}}'), Compose ${version#v}"
+HOST_IP=$(host_ip 192.0.2.1) # an address that belongs to nobody, to get the usual way out
+
+# Created here so they belong to you. If Docker created them, they would belong to root.
+mkdir -p secrets
+chmod 700 secrets
+rm -f "$NEW_KEY"
+load
+KEEP=0
+if [[ -f .env && -s $KEY_FILE ]] && confirm "It is already configured. Keep the settings and just update and check it?"; then
+	KEEP=1
+fi
+
+bold "Preparing the server"
+build
+
+if ((!KEEP)); then
+	bold "Google"
+	get_key
+	bold "Your preferences"
+	get_languages
+	get_port
+	save
+fi
+if [[ -n ${SUDO_UID:-} ]]; then
+	chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" secrets .env
+fi
+
+bold "Starting"
+start
+
+FAILED=0
+while :; do
+	code=0
+	result=$(in_container check) || code=$?
+	printf '%s\n' "$result" | sed 's/^/  /'
+	((code == 0)) && break
+	if ((YES)) || ! confirm "Something does not answer. Change that setting now?"; then
+		FAILED=1
+		break
+	fi
+	case $code in
+	10) get_key new ;;
+	12) get_languages ;;
+	11) die "This computer cannot reach Google. Check its Internet connection and run ./setup again." ;;
+	*) die "The settings in .env are not right. Run ./setup again and choose not to keep them." ;;
+	esac
+	save
+	start
+done
+if ((FAILED)); then
+	die "The server is running, but not everything it needs answers. Run ./setup again when it is solved."
+fi
+
+bold "Done"
+if ((KEEP)); then
+	say "The server is up to date and working."
+else
+	say "Two steps are left, in Home Assistant:"
+	say ""
+	say "1. Go to Settings → Devices & services → Add integration → Wyoming Protocol, and enter:"
+	say "     Host: ${HOST_IP:-the IP address of this computer}"
+	say "     Port: ${PORT:-10300}"
+	say "2. Go to Settings → Voice assistants, open yours and, in Speech-to-text, choose the one"
+	say "   called google-stt."
+	say ""
+	say "If you use Wyoming Command Corrector, choose that one in Home Assistant instead, and give it"
+	say "this address: tcp://${HOST_IP:-the IP address of this computer}:${PORT:-10300}"
+fi
+say ""
+say "To see what it does:  docker compose logs -f"
+say "To update it:         git pull && ./setup --yes"

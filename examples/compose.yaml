@@ -1,0 +1,29 @@
+# Runs a published image, without downloading the project.
+#
+# There are no published versions yet. When there are, put this file in a folder of its own, save
+# your Google key in secrets/credentials.json and run: docker compose up -d
+services:
+  wyoming-google-stt:
+    image: ghcr.io/cheerpipe/wyoming_google_stt:0.2
+    restart: unless-stopped
+    ports:
+      - "10300:10300"
+    environment:
+      LANGUAGE: es-US
+      CREDENTIALS_FILE: /run/secrets/google_credentials
+      # Every other option is explained in docs/en/configuration.md
+      # ALTERNATIVE_LANGUAGES: ""
+    # Docker keeps what the program writes, but no more than this.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    secrets:
+      - google_credentials
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  google_credentials:
+    file: ./secrets/credentials.json

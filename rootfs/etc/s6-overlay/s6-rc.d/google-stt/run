@@ -1,0 +1,10 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Starts the server without privileges.
+state=/run/google-stt
+if [ -f "$state/credentials.json" ]; then
+	export CREDENTIALS_FILE="$state/credentials.json"
+fi
+export HOME=/tmp
+exec 2>&1
+exec s6-setuidgid stt google-stt run

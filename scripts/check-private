@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Stops private data from reaching Git. It looks for:
+#   - files that must never be tracked (tokens, recordings, private tests);
+#   - tokens and private addresses in tracked or staged text;
+#   - words from your own list, tests/private/words.txt (one per line), if it exists.
+# Usage: scripts/check-private [BASE]   With BASE it also reviews every commit since it.
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+failed=0
+report() {
+	printf 'private data: %s\n' "$1" >&2
+	failed=1
+}
+
+tracked=$(git ls-files)
+if grep -E '^(secrets/|tests/private/)|(^|/)(\.env|credentials\.json)$|\.(wav|mp3|flac|token|db)$' <<<"$tracked"; then
+	report "the files above must not be tracked"
+fi
+
+# A Google key has a private key, and a Home Assistant token is a JWT. Private addresses other than
+# the documentation examples (192.168.1.x) are probably from a real house.
+pattern='BEGIN (RSA )?PRIVATE KEY|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}|192\.168\.([02-9]|1[0-9]|[1-9][0-9]+)\.[0-9]+'
+if git grep -nIE "$pattern" -- . ':!uv.lock' ':!scripts/check-private'; then
+	report "the lines above look like a key, a token or a home address"
+fi
+if git grep --cached -nIE "$pattern" -- . ':!uv.lock' ':!scripts/check-private'; then
+	report "the staged lines above look like a key, a token or a home address"
+fi
+
+words=tests/private/words.txt
+if [[ -f $words ]]; then
+	if git grep --cached -niIFf "$words" -- . ':!uv.lock'; then
+		report "the lines above contain words from $words"
+	fi
+fi
+
+if [[ -n ${1:-} ]]; then
+	history=$(git log -p --format='%an %ae %B' "$1..HEAD" -- . ':!uv.lock' ':!scripts/check-private' | grep -E '^[+]|@' || true)
+	if grep -nE "$pattern" <<<"$history"; then
+		report "a commit since $1 contains a key, a token or a home address"
+	fi
+	if [[ -f $words ]] && grep -niFf "$words" <<<"$history"; then
+		report "a commit since $1 contains words from $words"
+	fi
+fi
+exit "$failed"

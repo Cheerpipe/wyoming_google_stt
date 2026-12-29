@@ -1,0 +1,23 @@
+#!/bin/sh
+# Decides what to do when the server ends. $1 is its exit code, or 256 if a signal ended it.
+# A problem that repeats has to be seen from Docker, not hidden in an endless loop.
+deaths=/run/google-stt/deaths
+
+stop_container() {
+	echo "$1" >/run/s6-linux-init-container-results/exitcode
+	exec /run/s6/basedir/bin/halt
+}
+
+case $1 in
+0) exit 0 ;;
+2) stop_container 2 ;; # the configuration is wrong, and trying again will not fix it
+256) [ "$2" = 15 ] && exit 0 ;;
+esac
+
+now=$(date +%s)
+echo "$now" >>"$deaths"
+recent=$(awk -v now="$now" 'now - $1 < 60' "$deaths" | wc -l)
+if [ "$recent" -ge 5 ]; then
+	echo "The server failed $recent times in a minute, so the container stops."
+	stop_container 1
+fi

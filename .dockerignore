@@ -1,0 +1,14 @@
+# Se excluye todo y se permite solo lo que la imagen necesita.
+# Así, un archivo privado nuevo queda fuera sin tener que recordarlo.
+*
+
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!rootfs/
+
+**/__pycache__/
+**/*.py[cod]
+**/.DS_Store
+**/.env*

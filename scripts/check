@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs everything a change must pass: formatting, lint, types and tests.
+# Usage: scripts/check [--fix]
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+
+uv sync --locked --quiet
+if [[ ${1:-} == --fix ]]; then
+	uv run ruff format .
+	uv run ruff check --fix .
+else
+	uv run ruff format --check .
+	uv run ruff check .
+fi
+uv run mypy
+uv run pytest -m "not contract and not container"

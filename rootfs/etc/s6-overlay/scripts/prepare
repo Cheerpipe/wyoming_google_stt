@@ -1,0 +1,15 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+# Runs once as root, before the server. The key usually can only be read by its owner, so the
+# server, which has no privileges, gets its own copy in memory that nobody else can read.
+set -eu
+
+state=/run/google-stt
+mkdir -p "$state"
+chown stt:stt "$state"
+rm -f "$state/credentials.json"
+if [ -n "${CREDENTIALS_FILE:-}" ] && [ -f "$CREDENTIALS_FILE" ] && [ -r "$CREDENTIALS_FILE" ]; then
+	(umask 077 && cat "$CREDENTIALS_FILE" >"$state/credentials.json")
+	chown stt:stt "$state/credentials.json"
+	chmod 0400 "$state/credentials.json"
+fi

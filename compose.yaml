@@ -1,0 +1,26 @@
+services:
+  wyoming-google-stt:
+    build: .
+    image: wyoming-google-stt:local
+    restart: unless-stopped
+    ports:
+      - "${PORT:-10300}:10300"
+    env_file: .env
+    environment:
+      # Inside the container these are always the same, whatever your .env says.
+      URI: tcp://0.0.0.0:10300
+      CREDENTIALS_FILE: /run/secrets/google_credentials
+    # Docker keeps what the program writes, but no more than this.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    secrets:
+      - google_credentials
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  google_credentials:
+    file: ./secrets/credentials.json
