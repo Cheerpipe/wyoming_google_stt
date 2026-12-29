@@ -1,10 +1,14 @@
 """Wyoming server for Google STT."""
+
 import json
+from collections.abc import Sequence
 from functools import lru_cache
+from importlib.metadata import version
 from pathlib import Path
-from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
+
+__version__ = version("wyoming-google-stt")
 
 _LANGUAGES_PATH = Path(__file__).parent / "languages.json"
 
@@ -13,15 +17,13 @@ MAX_ALTERNATIVE_LANGUAGES = 3
 
 
 @lru_cache(maxsize=1)
-def supported_languages() -> List[str]:
+def supported_languages() -> list[str]:
     """Return the language codes supported by Google STT (from languages.json)."""
-    with open(_LANGUAGES_PATH, "r", encoding="utf-8") as languages_file:
-        return json.load(languages_file)
+    languages: list[str] = json.loads(_LANGUAGES_PATH.read_text(encoding="utf-8"))
+    return languages
 
 
-def resolve_language(
-    language: str, preferred: Optional[List[str]] = None
-) -> Optional[str]:
+def resolve_language(language: str, preferred: Sequence[str] = ()) -> str | None:
     """
     Map a language code to a supported Google STT code.
 
@@ -37,7 +39,7 @@ def resolve_language(
         return lowered[language.lower()]
 
     base = language.split("-")[0].lower()
-    for candidate in (preferred or []) + languages:
+    for candidate in [*preferred, *languages]:
         if candidate.split("-")[0].lower() == base:
             return candidate
 
@@ -52,13 +54,13 @@ class SpeechConfig(BaseModel):
     ----------
     language: str
         The primary language code for transcription (e.g., "en-US").
-    alternative_languages: List[str]
+    alternative_languages: list[str]
         Alternative language codes to detect (max 3).
     model: str
         The recognition model to use (e.g., "latest_short", "command_and_search").
     single_utterance: bool
         Stop recognition (and audio upload) after the first utterance.
-    phrases: List[str]
+    phrases: list[str]
         Static words and phrases to boost recognition for.
     phrase_boost: float
         Boost for static phrases and Home Assistant terms (0-20).
@@ -70,10 +72,10 @@ class SpeechConfig(BaseModel):
     """
 
     language: str
-    alternative_languages: List[str] = []
+    alternative_languages: list[str] = []
     model: str = "latest_short"
     single_utterance: bool = True
-    phrases: List[str] = []
+    phrases: list[str] = []
     phrase_boost: float = 10.0
     names_boost: float = 15.0
     timeout: float = 10.0
@@ -87,7 +89,7 @@ class SpeechConfig(BaseModel):
 
     @field_validator("alternative_languages")
     @classmethod
-    def _validate_alternative_languages(cls, value: List[str]) -> List[str]:
+    def _validate_alternative_languages(cls, value: list[str]) -> list[str]:
         unsupported = [code for code in value if code not in supported_languages()]
         if unsupported:
             raise ValueError(f"Unsupported language codes: {', '.join(unsupported)}")
@@ -104,7 +106,7 @@ class SpeechConfig(BaseModel):
             raise ValueError("Boost must be between 0 and 20")
         return value
 
-    def languages_for(self, requested: Optional[str]) -> List[str]:
+    def languages_for(self, requested: str | None) -> list[str]:
         """
         Return [primary, *alternatives] for a request.
 
@@ -113,13 +115,11 @@ class SpeechConfig(BaseModel):
         """
         primary = self.language
         if requested:
-            resolved = resolve_language(
-                requested, [self.language, *self.alternative_languages]
-            )
+            resolved = resolve_language(requested, [self.language, *self.alternative_languages])
             if resolved:
                 primary = resolved
 
-        alternatives: List[str] = []
+        alternatives: list[str] = []
         for code in [self.language, *self.alternative_languages]:
             if code != primary and code not in alternatives:
                 alternatives.append(code)
